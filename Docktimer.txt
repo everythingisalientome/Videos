@@ -3,6 +3,9 @@
 # Amber = approaching the limit. Red = time is up, repeats until they undock.
 # Runs as the logged-in user (no admin needed). Stop it with Ctrl+C or by closing the window.
 
+#to kill it
+#Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object CommandLine -like '*DockTimer*' | ForEach-Object { Stop-Process -Id $_.ProcessId }
+
 param(
     # Permanent MAC addresses of the shared-room docks (no dashes).
     [string[]]$RoomDocks = @('9CEBE8FF54C0'),
