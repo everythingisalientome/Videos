@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shared Room Dock Timer</title>
+<meta name="claude:search" content="A solution proposal for a small PowerShell script that detects when a laptop is connected to a shared-room docking station, times the session, and shows amber and red pop-up warnings. It explains how the dock is identified, what the user sees, what is logged, what has been verified and what is still open. Plain report layout with a flow diagram, mock pop-ups, an event table and a risks list.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: single reading column, utilitarian report. Amber and red are semantic only; slate-blue is the accent. */
+:root{--bg:#f6f7f9;--surface:#ffffff;--ink:#1c2430;--muted:#5b6675;--line:#d9dee6;--accent:#2f5d8a;--amber:#ffbf00;--amber-ink:#1c1a10;--red:#b22222;--ok:#2e7d4f;
+--sans:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,Consolas,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#12161c;--surface:#1a2029;--ink:#e6eaf0;--muted:#9aa5b4;--line:#2c3542;--accent:#8fb8e0;--ok:#6cc391}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#12161c;--surface:#1a2029;--ink:#e6eaf0;--muted:#9aa5b4;--line:#2c3542;--accent:#8fb8e0;--ok:#6cc391}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--sans)}
+main{max-width:760px;margin:0 auto;padding:32px 20px 64px;display:flex;flex-direction:column;gap:40px}
+h1,h2,h3{text-wrap:balance;line-height:1.25;margin:0}
+h1{font-size:1.9rem;font-weight:600}
+h2{font-size:1.25rem;font-weight:600;padding-bottom:8px;border-bottom:1px solid var(--line)}
+h3{font-size:1rem;font-weight:600}
+p{margin:0;max-width:65ch}
+section{display:flex;flex-direction:column;gap:14px}
+code{font-family:var(--mono);font-size:.88em}
+.muted{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<style>
+.status{display:inline-block;font-size:.8rem;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);border:1px solid var(--accent);border-radius:4px;padding:2px 8px;align-self:flex-start}
+.lede{font-size:1.1rem}
+</style>
+<header style="display:flex;flex-direction:column;gap:12px">
+  <span class="status">Prototype proposal · 8 December 2026</span>
+  <h1>Shared Room Dock Timer</h1>
+  <p class="lede">A small script on each laptop that notices when it is plugged into a shared-room docking station, times the session, and warns the user with an amber and then a red pop-up when they have stayed too long.</p>
+</header>
+
+<section>
+  <h2>The problem</h2>
+  <p>Shared rooms are meant for temporary use. They have the same docking stations and monitors as permanent desks, so some people settle in for long stretches and the rooms stop being available to others.</p>
+  <p>There is currently no signal that tells anyone, including the person in the room, how long a room has been occupied.</p>
+</section>
+
+<style>
+figure{margin:0;display:flex;flex-direction:column;gap:8px}
+figure svg{max-width:100%;height:auto;color:var(--ink)}
+.scroll{overflow-x:auto}
+figcaption{font-size:.9rem;color:var(--muted)}
+ol.steps{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:8px}
+ol.steps li{max-width:65ch}
+</style>
+<section>
+  <h2>How it works</h2>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 720 150" role="img" aria-label="A session runs from dock connect, through an amber warning, to a red warning that repeats until the user undocks." style="min-width:560px">
+      <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+      <line x1="40" y1="70" x2="690" y2="70" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"/>
+      <rect x="250" y="62" width="200" height="16" fill="#ffbf00"/>
+      <rect x="450" y="62" width="180" height="16" fill="#b22222"/>
+      <g font-family="IBM Plex Sans, sans-serif" font-size="12" fill="currentColor">
+        <circle cx="60" cy="70" r="6" fill="currentColor"/>
+        <text x="60" y="48" text-anchor="middle" font-weight="600">Dock connected</text>
+        <text x="60" y="100" text-anchor="middle">timer starts</text>
+        <line x1="250" y1="54" x2="250" y2="86" stroke="currentColor" stroke-width="1.5"/>
+        <text x="250" y="48" text-anchor="middle" font-weight="600">Amber limit</text>
+        <text x="250" y="100" text-anchor="middle">one warning</text>
+        <line x1="450" y1="54" x2="450" y2="86" stroke="currentColor" stroke-width="1.5"/>
+        <text x="450" y="48" text-anchor="middle" font-weight="600">Red limit</text>
+        <text x="450" y="100" text-anchor="middle">warning repeats</text>
+        <circle cx="630" cy="70" r="6" fill="none" stroke="currentColor" stroke-width="2"/>
+        <text x="630" y="48" text-anchor="middle" font-weight="600">Undocked</text>
+        <text x="630" y="100" text-anchor="middle">timer resets after</text>
+        <text x="630" y="116" text-anchor="middle">a grace period</text>
+        <text x="155" y="132" text-anchor="middle" fill="currentColor" opacity=".7">silent</text>
+      </g>
+    </svg>
+    </div>
+    <figcaption>One session, left to right. The user sees nothing until the amber limit, one pop-up at amber, and a repeating pop-up from the red limit until they undock.</figcaption>
+  </figure>
+  <ol class="steps">
+    <li>Every 15 seconds the script checks whether the laptop is attached to a dock on the shared-room list.</li>
+    <li>When a room dock first appears, it records the start time.</li>
+    <li>At the amber limit it shows one amber pop-up asking the user to start wrapping up.</li>
+    <li>At the red limit it shows a red pop-up, and shows it again at a set interval while the laptop stays docked.</li>
+    <li>When the dock disappears, the timer keeps its value for a short grace period. A quick unplug and replug does not reset it.</li>
+  </ol>
+  <p class="muted">All four numbers (amber limit, red limit, red repeat interval, grace period) are settings. The prototype uses 1 and 2 minutes for testing. Real limits are a policy decision.</p>
+</section>
+
+<style>
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:14px 16px;font-size:.95rem}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;font-family:var(--mono);font-size:.9rem;overflow-wrap:anywhere}
+@media (max-width:480px){.kv{grid-template-columns:1fr}}
+</style>
+<section>
+  <h2>How a room dock is told apart from a desk dock</h2>
+  <p>The docks are the same model everywhere, so the model alone says nothing. But each dock has a network adapter with its own factory-set hardware address, and Windows exposes that address to an ordinary user account.</p>
+  <dl class="kv">
+    <dt>Adapter shown while docked</dt><dd>Dell Giga Ethernet</dd>
+    <dt>MacAddress</dt><dd>the laptop's address (pass-through is on)</dd>
+    <dt>PermanentAddress</dt><dd>the dock's own address, e.g. A1B2C3D4E5F6 <span class="muted">(example value)</span></dd>
+  </dl>
+  <p>The script uses <code>PermanentAddress</code>. It compares that value against a list of addresses belonging to shared-room docks. A desk dock is not on the list, so it is ignored.</p>
+  <p>The list is built once by docking a laptop in each room and recording the address.</p>
+</section>
+
+<style>
+.pops{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.pop{border:1px solid var(--line);border-radius:6px;overflow:hidden;font-size:.9rem;display:flex;flex-direction:column}
+.pop .bar{background:var(--surface);padding:6px 10px;display:flex;justify-content:space-between;color:var(--muted);font-size:.8rem}
+.pop .msg{padding:22px 16px;text-align:center;font-weight:600;flex:1}
+.pop .btn{background:#e9ecf0;color:#1c2430;text-align:center;padding:8px;border-top:1px solid var(--line)}
+.pop.amber .msg{background:var(--amber);color:var(--amber-ink)}
+.pop.red .msg{background:var(--red);color:#fff}
+</style>
+<section>
+  <h2>What the user sees</h2>
+  <div class="pops">
+    <div class="pop amber" aria-label="Illustration of the amber pop-up">
+      <div class="bar"><span>Shared room docking station</span><span>✕</span></div>
+      <div class="msg">You have used this shared room for 90 minutes.<br>The limit is 120 minutes.<br>Please start wrapping up.</div>
+      <div class="btn">OK</div>
+    </div>
+    <div class="pop red" aria-label="Illustration of the red pop-up">
+      <div class="bar"><span>Shared room docking station</span><span>✕</span></div>
+      <div class="msg">You have used this shared room for 120 minutes.<br>The 120-minute limit has been reached.<br>Please free up the room.</div>
+      <div class="btn">OK</div>
+    </div>
+  </div>
+  <p class="muted">Illustrations with example limits of 90 and 120 minutes. The pop-up appears in the centre of the screen, on top of other windows, and stays until the user clicks OK or closes it.</p>
+</section>
+
+<style>
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:.92rem}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+th{font-weight:600;color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.04em}
+td:first-child{font-family:var(--mono);font-size:.85rem;white-space:nowrap}
+pre{margin:0;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:12px 14px;overflow-x:auto;font:.8rem/1.6 var(--mono)}
+</style>
+<section>
+  <h2>What is logged</h2>
+  <p>Every event is written as one line to a log file in the user's local profile. Each line carries the time, computer name, user name, event name and a detail field.</p>
+  <div class="tbl">
+  <table>
+    <thead><tr><th>Event</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>SCRIPT_START</td><td>The script began, with the limits it is using.</td></tr>
+      <tr><td>DOCK_CONNECTED</td><td>A room dock was detected and the timer started. Records which dock.</td></tr>
+      <tr><td>AMBER_SHOWN</td><td>The amber pop-up was displayed.</td></tr>
+      <tr><td>AMBER_ACK_OK</td><td>The user clicked OK on amber. Records seconds taken to respond.</td></tr>
+      <tr><td>AMBER_CLOSED_X</td><td>The user closed amber with the X instead of OK.</td></tr>
+      <tr><td>RED_SHOWN</td><td>The red pop-up was displayed. Logged every time it repeats.</td></tr>
+      <tr><td>RED_ACK_OK</td><td>The user clicked OK on red.</td></tr>
+      <tr><td>RED_CLOSED_X</td><td>The user closed red with the X.</td></tr>
+      <tr><td>DOCK_DISCONNECTED</td><td>The dock disappeared. Records minutes used so far.</td></tr>
+      <tr><td>DOCK_RECONNECTED</td><td>The dock came back inside the grace period. The timer continues.</td></tr>
+      <tr><td>SESSION_ENDED</td><td>The grace period passed. Records total minutes for the session.</td></tr>
+      <tr><td>SCRIPT_STOPPED</td><td>The script was stopped.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <h3>Example log</h3>
+  <pre>2026-12-08T09:00:12 | LAPTOP-0421 | jsmith | DOCK_CONNECTED | dock=A1B2C3D4E5F6
+2026-12-08T10:30:14 | LAPTOP-0421 | jsmith | AMBER_SHOWN | minutes=90
+2026-12-08T10:30:21 | LAPTOP-0421 | jsmith | AMBER_ACK_OK | responseSeconds=7
+2026-12-08T11:00:15 | LAPTOP-0421 | jsmith | RED_SHOWN | minutes=120
+2026-12-08T11:00:18 | LAPTOP-0421 | jsmith | RED_CLOSED_X | responseSeconds=3
+2026-12-08T11:04:40 | LAPTOP-0421 | jsmith | DOCK_DISCONNECTED | minutesSoFar=124
+2026-12-08T11:09:41 | LAPTOP-0421 | jsmith | SESSION_ENDED | totalMinutes=124</pre>
+  <p class="muted">Made-up example. Names, times and the dock address are illustrative.</p>
+</section>
+
+<style>
+ul.check{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+ul.check li{padding-left:26px;position:relative;max-width:65ch}
+ul.check li::before{position:absolute;left:0;top:0;font-weight:600}
+ul.done li::before{content:"✓";color:var(--ok)}
+ul.open li::before{content:"?";color:var(--accent)}
+ul.risk li::before{content:"!";color:var(--red)}
+</style>
+<section>
+  <h2>What has been checked so far</h2>
+  <p>Checked on one standard-user laptop and one dock:</p>
+  <ul class="check done">
+    <li>An ordinary user account can read the dock's adapter and its permanent address. No admin rights are needed.</li>
+    <li>The dock's adapter appears when docked and is gone when undocked.</li>
+    <li>PowerShell runs in full language mode, and the effective execution policy lets a locally saved script run without signing.</li>
+  </ul>
+  <p>Not yet confirmed:</p>
+  <ul class="check open">
+    <li>That a second dock of the same model reports a different permanent address. The whole design depends on this.</li>
+    <li>The script itself running end to end on a laptop: detection, both pop-ups, and the log.</li>
+    <li>Behaviour across sleep, lock, and switching between two room docks.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Limitations and risks</h2>
+  <ul class="check risk">
+    <li><strong>It is a nudge. It enforces nothing.</strong> The user can dismiss every pop-up and stay.</li>
+    <li><strong>The user can stop it.</strong> Pop-ups must run in the user's own session, so the script runs as the user and can be ended from Task Manager.</li>
+    <li><strong>The log is local and editable.</strong> It sits in the user's profile. Nobody else sees it until it is collected centrally.</li>
+    <li><strong>This is employee monitoring.</strong> It records who was in which room and for how long. It needs HR, legal and privacy review before any pilot.</li>
+    <li><strong>The room list lives inside the script.</strong> Swapping or moving a dock means updating and redeploying it.</li>
+    <li><strong>Pop-ups appear over everything,</strong> including a shared screen during a meeting.</li>
+    <li><strong>Time asleep counts.</strong> A laptop left docked and asleep keeps accruing minutes.</li>
+    <li><strong>It only sees docked laptops.</strong> Someone working in the room on battery and Wi-Fi is invisible to it.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Rollout path</h2>
+  <ol class="steps">
+    <li><strong>Prove it on a few laptops.</strong> Confirm the open items above with short test limits.</li>
+    <li><strong>Get the reviews.</strong> HR, legal, privacy, and the endpoint team's packaging and signing standards.</li>
+    <li><strong>Build the room inventory.</strong> One visit per room to record each dock's address.</li>
+    <li><strong>Pilot through SCCM.</strong> Deploy as a task that starts at logon in the user's session, to one floor or one group.</li>
+    <li><strong>Add central reporting.</strong> Forward the log events to the existing log platform, so facilities can see room usage and repeat overstays.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Decisions needed</h2>
+  <ul class="check open">
+    <li>What are the amber and red limits, and how often should red repeat?</li>
+    <li>Who receives reports, and at what level of detail: per room, or per person?</li>
+    <li>Is a reminder enough, or is escalation to a manager or facilities expected?</li>
+    <li>Should the existing room booking system or network access logs be used as well, or instead? Both may already hold part of this data without a new script on every laptop.</li>
+  </ul>
+</section>
+
+</main>
+</body>
+</html>
