@@ -1,0 +1,101 @@
+# DockTimer.ps1
+# Warns the user when the laptop has been on a shared-room docking station too long.
+# Amber = approaching the limit. Red = time is up, repeats until they undock.
+# Runs as the logged-in user (no admin needed). Stop it with Ctrl+C or by closing the window.
+
+param(
+    # Permanent MAC addresses of the shared-room docks (no dashes).
+    [string[]]$RoomDocks = @('9CEBE8FF54C0'),
+
+    [int]$AmberMinutes     = 1,   # first warning      (test value - e.g. 90 for real use)
+    [int]$RedMinutes       = 2,   # time is up         (test value - e.g. 120 for real use)
+    [int]$RepeatRedMinutes = 1,   # how often red comes back while still docked
+    [int]$GraceMinutes     = 1,   # must be undocked this long before the timer resets
+    [int]$PollSeconds      = 15   # how often to check for the dock
+)
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+function Show-DockWarning {
+    param([string]$Text, [string]$Level)
+
+    if ($Level -eq 'Red') {
+        $back = [System.Drawing.Color]::Firebrick
+        $fore = [System.Drawing.Color]::White
+    } else {
+        $back = [System.Drawing.Color]::FromArgb(255, 191, 0)   # amber
+        $fore = [System.Drawing.Color]::Black
+    }
+
+    $form = New-Object System.Windows.Forms.Form
+    $form.Text            = 'Shared room docking station'
+    $form.BackColor       = $back
+    $form.TopMost         = $true
+    $form.StartPosition   = 'CenterScreen'
+    $form.FormBorderStyle = 'FixedDialog'
+    $form.MaximizeBox     = $false
+    $form.MinimizeBox     = $false
+    $form.Size            = New-Object System.Drawing.Size(560, 240)
+
+    $label = New-Object System.Windows.Forms.Label
+    $label.Text      = $Text
+    $label.ForeColor = $fore
+    $label.Dock      = 'Fill'
+    $label.TextAlign = 'MiddleCenter'
+    $label.Font      = New-Object System.Drawing.Font('Segoe UI', 13, [System.Drawing.FontStyle]::Bold)
+
+    $button = New-Object System.Windows.Forms.Button
+    $button.Text         = 'OK'
+    $button.Dock         = 'Bottom'
+    $button.Height       = 40
+    $button.BackColor    = [System.Drawing.SystemColors]::Control
+    $button.DialogResult = 'OK'
+    $form.AcceptButton   = $button
+
+    $form.Controls.Add($label)
+    $form.Controls.Add($button)
+    [void]$form.ShowDialog()
+    $form.Dispose()
+}
+
+$start      = $null    # when this docking session began
+$lastSeen   = $null    # last time the dock was seen
+$amberShown = $false
+$nextRed    = $null
+
+Write-Host "DockTimer running. Amber at $AmberMinutes min, red at $RedMinutes min."
+
+while ($true) {
+    $now    = Get-Date
+    $docked = Get-NetAdapter -ErrorAction SilentlyContinue |
+              Where-Object { $RoomDocks -contains $_.PermanentAddress }
+
+    if ($docked) {
+        if (-not $start) {
+            $start      = $now
+            $amberShown = $false
+            $nextRed    = $null
+            Write-Host "$now  Room dock detected. Timer started."
+        }
+        $lastSeen = $now
+        $mins     = [math]::Floor(($now - $start).TotalMinutes)
+
+        if ($mins -ge $RedMinutes) {
+            if (-not $nextRed -or $now -ge $nextRed) {
+                Show-DockWarning -Level 'Red' -Text "You have used this shared room for $mins minutes.`nThe $RedMinutes-minute limit has been reached.`nPlease free up the room."
+                $nextRed = (Get-Date).AddMinutes($RepeatRedMinutes)
+            }
+        }
+        elseif ($mins -ge $AmberMinutes -and -not $amberShown) {
+            Show-DockWarning -Level 'Amber' -Text "You have used this shared room for $mins minutes.`nThe limit is $RedMinutes minutes.`nPlease start wrapping up."
+            $amberShown = $true
+        }
+    }
+    elseif ($start -and ($now - $lastSeen).TotalMinutes -ge $GraceMinutes) {
+        Write-Host "$now  Undocked. Timer reset."
+        $start = $null
+    }
+
+    Start-Sleep -Seconds $PollSeconds
+}
