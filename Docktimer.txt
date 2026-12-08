@@ -1,10 +1,12 @@
-# DockTimer.ps1
-# Warns the user when the laptop has been on a shared-room docking station too long.
-# Amber = approaching the limit. Red = time is up, repeats until they undock.
-# Runs as the logged-in user (no admin needed). Stop it with Ctrl+C or by closing the window.
 
 #to kill it
 #Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object CommandLine -like '*DockTimer*' | ForEach-Object { Stop-Process -Id $_.ProcessId }
+
+# DockTimer.ps1  (v2 - adds logging)
+# Warns the user when the laptop has been on a shared-room docking station too long.
+# Amber = approaching the limit. Red = time is up, repeats until they undock.
+# Every event is written to a log file, including how each pop-up was dismissed.
+# Runs as the logged-in user (no admin needed). Stop it with Ctrl+C or by closing the window.
 
 param(
     # Permanent MAC addresses of the shared-room docks (no dashes).
@@ -14,12 +16,24 @@ param(
     [int]$RedMinutes       = 2,   # time is up         (test value - e.g. 120 for real use)
     [int]$RepeatRedMinutes = 1,   # how often red comes back while still docked
     [int]$GraceMinutes     = 1,   # must be undocked this long before the timer resets
-    [int]$PollSeconds      = 15   # how often to check for the dock
+    [int]$PollSeconds      = 15,  # how often to check for the dock
+
+    [string]$LogPath = "$env:LOCALAPPDATA\DockTimer\DockTimer.log"
 )
 
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
+# One line per event:  time | computer | user | EVENT | detail
+function Write-Log {
+    param([string]$Event, [string]$Detail = '')
+    $line = '{0} | {1} | {2} | {3} | {4}' -f (Get-Date -Format 's'), $env:COMPUTERNAME, $env:USERNAME, $Event, $Detail
+    Write-Host $line
+    try   { Add-Content -Path $LogPath -Value $line -ErrorAction Stop }
+    catch { Write-Host "Could not write to log: $($_.Exception.Message)" }
+}
+
+# Shows the pop-up and returns 'OK' (button or Enter) or 'Cancel' (X or Alt+F4).
 function Show-DockWarning {
     param([string]$Text, [string]$Level)
 
@@ -58,47 +72,83 @@ function Show-DockWarning {
 
     $form.Controls.Add($label)
     $form.Controls.Add($button)
-    [void]$form.ShowDialog()
+    $result = $form.ShowDialog()
     $form.Dispose()
+    return $result.ToString()
 }
+
+# Logs that a pop-up was shown, shows it, then logs how the user dismissed it.
+function Invoke-Warning {
+    param([string]$Level, [string]$Text, [int]$Minutes)
+    $tag = $Level.ToUpper()
+    Write-Log "${tag}_SHOWN" "minutes=$Minutes"
+    $shownAt = Get-Date
+    $result  = Show-DockWarning -Level $Level -Text $Text
+    $secs    = [math]::Round(((Get-Date) - $shownAt).TotalSeconds)
+    if ($result -eq 'OK') { Write-Log "${tag}_ACK_OK"   "responseSeconds=$secs" }
+    else                  { Write-Log "${tag}_CLOSED_X" "responseSeconds=$secs" }
+}
+
+$logDir = Split-Path -Path $LogPath -Parent
+if (-not (Test-Path $logDir)) { New-Item -ItemType Directory -Path $logDir -Force | Out-Null }
 
 $start      = $null    # when this docking session began
 $lastSeen   = $null    # last time the dock was seen
+$present    = $false   # was the dock there on the previous check
 $amberShown = $false
 $nextRed    = $null
 
-Write-Host "DockTimer running. Amber at $AmberMinutes min, red at $RedMinutes min."
+Write-Log 'SCRIPT_START' "amber=$AmberMinutes red=$RedMinutes repeat=$RepeatRedMinutes grace=$GraceMinutes"
 
-while ($true) {
-    $now    = Get-Date
-    $docked = Get-NetAdapter -ErrorAction SilentlyContinue |
-              Where-Object { $RoomDocks -contains $_.PermanentAddress }
+try {
+    while ($true) {
+        $now    = Get-Date
+        $docked = Get-NetAdapter -ErrorAction SilentlyContinue |
+                  Where-Object { $RoomDocks -contains $_.PermanentAddress }
 
-    if ($docked) {
-        if (-not $start) {
-            $start      = $now
-            $amberShown = $false
-            $nextRed    = $null
-            Write-Host "$now  Room dock detected. Timer started."
-        }
-        $lastSeen = $now
-        $mins     = [math]::Floor(($now - $start).TotalMinutes)
+        if ($docked) {
+            $dockId = @($docked)[0].PermanentAddress
 
-        if ($mins -ge $RedMinutes) {
-            if (-not $nextRed -or $now -ge $nextRed) {
-                Show-DockWarning -Level 'Red' -Text "You have used this shared room for $mins minutes.`nThe $RedMinutes-minute limit has been reached.`nPlease free up the room."
-                $nextRed = (Get-Date).AddMinutes($RepeatRedMinutes)
+            if (-not $start) {
+                $start      = $now
+                $amberShown = $false
+                $nextRed    = $null
+                Write-Log 'DOCK_CONNECTED' "dock=$dockId"
+            }
+            elseif (-not $present) {
+                Write-Log 'DOCK_RECONNECTED' "dock=$dockId; back within grace period, timer continues"
+            }
+            $present  = $true
+            $lastSeen = $now
+            $mins     = [math]::Floor(($now - $start).TotalMinutes)
+
+            if ($mins -ge $RedMinutes) {
+                if (-not $nextRed -or $now -ge $nextRed) {
+                    Invoke-Warning -Level 'Red' -Minutes $mins -Text "You have used this shared room for $mins minutes.`nThe $RedMinutes-minute limit has been reached.`nPlease free up the room."
+                    $nextRed = (Get-Date).AddMinutes($RepeatRedMinutes)
+                }
+            }
+            elseif ($mins -ge $AmberMinutes -and -not $amberShown) {
+                Invoke-Warning -Level 'Amber' -Minutes $mins -Text "You have used this shared room for $mins minutes.`nThe limit is $RedMinutes minutes.`nPlease start wrapping up."
+                $amberShown = $true
             }
         }
-        elseif ($mins -ge $AmberMinutes -and -not $amberShown) {
-            Show-DockWarning -Level 'Amber' -Text "You have used this shared room for $mins minutes.`nThe limit is $RedMinutes minutes.`nPlease start wrapping up."
-            $amberShown = $true
+        else {
+            if ($present) {
+                $present = $false
+                $used    = [math]::Floor(($lastSeen - $start).TotalMinutes)
+                Write-Log 'DOCK_DISCONNECTED' "minutesSoFar=$used"
+            }
+            if ($start -and ($now - $lastSeen).TotalMinutes -ge $GraceMinutes) {
+                $used = [math]::Floor(($lastSeen - $start).TotalMinutes)
+                Write-Log 'SESSION_ENDED' "totalMinutes=$used"
+                $start = $null
+            }
         }
-    }
-    elseif ($start -and ($now - $lastSeen).TotalMinutes -ge $GraceMinutes) {
-        Write-Host "$now  Undocked. Timer reset."
-        $start = $null
-    }
 
-    Start-Sleep -Seconds $PollSeconds
+        Start-Sleep -Seconds $PollSeconds
+    }
+}
+finally {
+    Write-Log 'SCRIPT_STOPPED'
 }
