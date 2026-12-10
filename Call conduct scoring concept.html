@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call conduct scoring concept</title>
+<meta name="claude:search" content="A concept brief for scoring recorded service calls with typed decisions. It covers whether the idea is worth doing, the problem, the patterns to detect, a two-lane text and audio architecture, emotion mapped to process steps, how unknown results are reported with reasons, and the training and fine-tuning pipeline. A long single-page document with tables and a lane diagram, also describable as a design proposal or architecture one-pager.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one reading column, numbered sections, two lane colours (text = indigo, audio = teal) carried through every table and diagram. */
+:root{--bg:#f4f5f8;--surface:#ffffff;--ink:#1b2030;--muted:#5a6275;--line:#d9dce6;--text-lane:#4338a8;--text-lane-bg:#ecebfb;--audio-lane:#0b6e63;--audio-lane-bg:#e0f3f0;--good:#1f7a3d;--warn:#9a6200;--crit:#b3261e;--unk:#6b7183;--unk-bg:#e9ebf1;--display:"Source Serif 4",Georgia,serif;--body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#12141b;--surface:#1b1e28;--ink:#e8eaf2;--muted:#a1a8ba;--line:#333848;--text-lane:#b3acf5;--text-lane-bg:#2a2752;--audio-lane:#6fd3c5;--audio-lane-bg:#12393a;--good:#6fcf8c;--warn:#e5b454;--crit:#f2867f;--unk:#a1a8ba;--unk-bg:#2a2e3b}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#12141b;--surface:#1b1e28;--ink:#e8eaf2;--muted:#a1a8ba;--line:#333848;--text-lane:#b3acf5;--text-lane-bg:#2a2752;--audio-lane:#6fd3c5;--audio-lane-bg:#12393a;--good:#6fcf8c;--warn:#e5b454;--crit:#f2867f;--unk:#a1a8ba;--unk-bg:#2a2e3b}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.6}
+main{max-width:760px;margin:0 auto;padding:32px 18px 64px;display:flex;flex-direction:column;gap:44px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;line-height:1.2}
+h1{font-size:2rem;font-weight:600}h2{font-size:1.45rem;font-weight:600}h3{font-size:1.05rem;font-family:var(--body);font-weight:600}
+p{margin:0;max-width:66ch}ul,ol{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px;max-width:66ch}
+section{display:flex;flex-direction:column;gap:16px}
+.num{font-family:var(--mono);font-size:.8rem;color:var(--muted)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.92rem}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{font-weight:600;color:var(--muted);font-size:.8rem}
+code,.mono{font-family:var(--mono);font-size:.85em}
+.tag{display:inline-block;font-size:.75rem;font-weight:500;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.t-text{background:var(--text-lane-bg);color:var(--text-lane)}.t-audio{background:var(--audio-lane-bg);color:var(--audio-lane)}.t-unk{background:var(--unk-bg);color:var(--unk)}
+.note{font-size:.85rem;color:var(--muted)}a{color:var(--text-lane)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+
+<header style="display:flex;flex-direction:column;gap:12px">
+  <span class="num">Concept brief · December 2026</span>
+  <h1>Call conduct scoring</h1>
+  <p style="font-size:1.1rem;color:var(--muted)">Score every recorded service call on two questions: what did the agent do, and how did the call sound. Typed decisions do the judging, and anything the system cannot judge is reported as unknown with a reason.</p>
+</header>
+
+<style>
+.verdict{border-left:4px solid var(--good);border-radius:0;padding:4px 0 4px 16px;display:flex;flex-direction:column;gap:6px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.bar{display:flex;flex-direction:column;gap:4px;font-size:.85rem}.bar div{height:14px;border-radius:3px;background:var(--audio-lane)}
+</style>
+<section id="verdict">
+  <span class="num">1 · Is this worth doing</span>
+  <h2>Yes for compliance scoring, with conditions for emotion</h2>
+  <div class="verdict">
+    <p><strong>The compliance half is a strong idea.</strong> It is a text problem with clear labels and an obvious buyer. <strong>The emotion half is promising only in aggregate.</strong> Per-call emotion readings are not reliable enough to judge a person.</p>
+  </div>
+
+  <h3>Benefits, and how each one is produced</h3>
+  <div class="scroll"><table>
+    <tr><th>Benefit</th><th>How it comes about</th></tr>
+    <tr><td>Every call reviewed</td><td>Manual quality review typically samples 1 to 3% of calls. A checklist item here costs one model pass, so all calls can be scored.</td></tr>
+    <tr><td>Consistent judgement</td><td>The same checklist, question wording and threshold are applied to every call. Two reviewers can disagree. One threshold cannot.</td></tr>
+    <tr><td>Faster detection</td><td>A policy change that agents are misapplying shows up in days as a drop in one checklist item, without waiting for the next review cycle.</td></tr>
+    <tr><td>Reviewer time on hard calls</td><td>People review only flagged and unknown items. Clean calls never reach them.</td></tr>
+    <tr><td>Process insight</td><td>Emotion mapped to process steps across thousands of calls shows which step upsets customers. That is evidence about the process, separate from any agent.</td></tr>
+    <tr><td>Auditable results</td><td>Each result is a probability against a named question with a threshold. Unknowns carry a reason code and measured values.</td></tr>
+  </table></div>
+
+  <h3>Reasons to hesitate</h3>
+  <div class="two">
+    <div class="card"><h3>It may already exist</h3><p>Commercial speech analytics products already score all calls against scorecards, and a large contact centre often has one. Find out first. What this design adds is calibrated probabilities, reasoned unknowns, emotion by step and a self-hosted decision layer shared with other uses. If the existing tool covers most of the need, pitch this as an extension.</p></div>
+    <div class="card"><h3>It needs an owner in operations</h3><p>Checklists, reviewers and recordings all belong to the contact centre. Without a sponsor there, there are no labels and no adoption, however good the models are.</p></div>
+    <div class="card"><h3>Emotion is the weakest science</h3><p>In one published study the same model scored 63% on acted speech and 45.6% on real emergency calls across four emotion classes. With two classes it reached 76.9%.</p>
+      <div class="bar"><span>Acted speech, 4 classes: 63%</span><div style="width:63%"></div><span>Real calls, 4 classes: 45.6%</span><div style="width:45.6%"></div><span>Real calls, 2 classes: 76.9%</span><div style="width:76.9%"></div></div>
+      <p class="note">Start with two or three emotion classes and report them in aggregate.</p></div>
+    <div class="card"><h3>The checklist sets the ceiling</h3><p>A vague policy line produces a vague yes or no. Each checklist item must be a question a careful human reviewer could answer from the transcript alone.</p></div>
+  </div>
+
+  <h3>Recommended order</h3>
+  <ol>
+    <li>Check for an existing tool and find an operations sponsor.</li>
+    <li>Mock drill with the text lane only, plus line quality.</li>
+    <li>Post-call pilot on real recordings, with reviewers correcting results.</li>
+    <li>Emotion by step, reported in aggregate.</li>
+    <li>Live prompts to agents, once false alerts are rare.</li>
+  </ol>
+</section>
+
+<section id="problem">
+  <span class="num">2 · Problem statement</span>
+  <h2>Most calls are never checked, and tone is never measured</h2>
+  <p>Agents handling card, fraud and policy calls are expected to follow a defined procedure: verify identity, read required disclosures, offer the right options, and avoid statements they are not allowed to make. Today that is checked by people listening to a small sample.</p>
+  <ul>
+    <li><strong>Coverage:</strong> a sampled review misses most calls, including the high-risk ones.</li>
+    <li><strong>Delay:</strong> feedback reaches an agent days or weeks after the call.</li>
+    <li><strong>Inconsistency:</strong> reviewers apply the same scorecard differently.</li>
+    <li><strong>Blind spot:</strong> a transcript shows what was said. It does not show that the customer was distressed during the identity check.</li>
+    <li><strong>False confidence:</strong> automated tools that always return an answer hide the cases where the audio was too poor to judge.</li>
+  </ul>
+  <p><strong>Goal:</strong> for every call, produce a scorecard of what the agent did against policy and how the customer sounded at each step, with an explicit unknown wherever the evidence is too thin.</p>
+</section>
+
+<section id="patterns">
+  <span class="num">3 · Patterns to target</span>
+  <h2>Two questions, three decision types</h2>
+  <p>Every pattern is a typed decision: <strong>Choice</strong> picks one option from a list, <strong>Noul</strong> gives the probability that a statement is true, and <strong>Score</strong> rates something on an ordered scale.</p>
+  <div class="scroll"><table>
+    <tr><th>Pattern</th><th>Type</th><th>Lane</th></tr>
+    <tr><td>Customer intent: lost card, fraud dispute, card information, limit change</td><td>Choice</td><td><span class="tag t-text">Text</span></td></tr>
+    <tr><td>Which policy checklist applies</td><td>Choice</td><td><span class="tag t-text">Text</span></td></tr>
+    <tr><td>Which process step is under way</td><td>Choice</td><td><span class="tag t-text">Text</span></td></tr>
+    <tr><td>Checklist item completed, for example identity verified</td><td>Noul</td><td><span class="tag t-text">Text</span></td></tr>
+    <tr><td>Steps done in the required order</td><td>Noul</td><td><span class="tag t-text">Text</span></td></tr>
+    <tr><td>Prohibited statement made</td><td>Noul</td><td><span class="tag t-text">Text</span></td></tr>
+    <tr><td>Call outcome: resolved, escalated, callback, unresolved</td><td>Choice</td><td><span class="tag t-text">Text</span></td></tr>
+    <tr><td>Overall adherence to policy</td><td>Score</td><td><span class="tag t-text">Text</span></td></tr>
+    <tr><td>Customer emotion per audio slice</td><td>Choice</td><td><span class="tag t-audio">Audio</span></td></tr>
+    <tr><td>Escalation risk: voice rising across the call</td><td>Noul</td><td><span class="tag t-audio">Audio</span></td></tr>
+    <tr><td>Line quality</td><td>Score</td><td><span class="tag t-audio">Audio</span></td></tr>
+    <tr><td>Speech present, or silence and hold</td><td>Noul</td><td><span class="tag t-audio">Audio</span></td></tr>
+    <tr><td>Agent tone</td><td>Score</td><td><span class="tag t-audio">Audio</span></td></tr>
+  </table></div>
+  <p class="note">Agent tone is listed last on purpose. It is the most subjective item and should start as a coaching signal outside the compliance score.</p>
+</section>
+
+<style>
+.arch{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.arch .full{grid-column:1/-1}
+.node{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.node b{font-weight:600;font-size:.95rem}.node span{font-size:.8rem;color:var(--muted)}
+.node.tx{background:var(--text-lane-bg);border-color:var(--text-lane)}.node.tx b,.node.tx span{color:var(--text-lane)}
+.node.au{background:var(--audio-lane-bg);border-color:var(--audio-lane)}.node.au b,.node.au span{color:var(--audio-lane)}
+.lane{display:flex;flex-direction:column;gap:6px;min-width:0}.lane h3{font-size:.85rem}
+.down{text-align:center;color:var(--muted);font-size:.9rem;line-height:1}
+</style>
+<section id="architecture">
+  <span class="num">4 · Architecture</span>
+  <h2>Two lanes from one recording, joined on time</h2>
+  <p>Both lanes stamp every output with a start and end time. That shared clock is what lets the system attach an emotion reading to a process step.</p>
+  <div class="card">
+    <div class="arch">
+      <div class="node full"><b>Call recording</b><span>Agent and customer on separate channels</span></div>
+      <div class="lane">
+        <h3 style="color:var(--text-lane)">Text lane: what was said</h3>
+        <div class="node tx"><b>Speech-to-text</b><span>Transcript with timestamps, sensitive numbers redacted</span></div>
+        <div class="down" aria-hidden="true">↓</div>
+        <div class="node tx"><b>Intent and checklist</b><span>Choice picks intent; intent loads the policy checklist</span></div>
+        <div class="down" aria-hidden="true">↓</div>
+        <div class="node tx"><b>Step detection</b><span>Choice: which process step each stretch belongs to</span></div>
+        <div class="down" aria-hidden="true">↓</div>
+        <div class="node tx"><b>Compliance per step</b><span>Noul for each checklist item</span></div>
+      </div>
+      <div class="lane">
+        <h3 style="color:var(--audio-lane)">Audio lane: how it sounded</h3>
+        <div class="node au"><b>Audio slices</b><span>Short windows with timestamps</span></div>
+        <div class="down" aria-hidden="true">↓</div>
+        <div class="node au"><b>Speech and line quality</b><span>Noul for speech present; Score for clarity</span></div>
+        <div class="down" aria-hidden="true">↓</div>
+        <div class="node au"><b>Emotion per slice</b><span>Choice on the customer channel</span></div>
+        <div class="down" aria-hidden="true">↓</div>
+        <div class="node au"><b>Escalation trend</b><span>Noul across the call</span></div>
+      </div>
+      <div class="down full" aria-hidden="true">↓</div>
+      <div class="node full"><b>Join on timestamps</b><span>Emotion slices are grouped under the step they fall inside</span></div>
+      <div class="down full" aria-hidden="true">↓</div>
+      <div class="node full"><b>Unknown checks</b><span>Too little input, low confidence, or mixed signal becomes unknown with a reason</span></div>
+      <div class="down full" aria-hidden="true">↓</div>
+      <div class="node full"><b>Call scorecard</b><span>Compliance per item, emotion per step, coverage</span></div>
+      <div class="down full" aria-hidden="true">↓</div>
+      <div class="node full"><b>Review queue and label store</b><span>Reviewers confirm or correct; corrections feed training</span></div>
+    </div>
+  </div>
+  <h3>How the lanes depend on each other</h3>
+  <ul>
+    <li><strong>Line quality gates the text lane.</strong> On a poor line, compliance results are marked low confidence so the agent is not failed on a bad transcript.</li>
+    <li><strong>Step detection gates the emotion view.</strong> A wrong step boundary puts the emotion on the wrong step, so this decision is tested first.</li>
+    <li><strong>The checklist lookup uses no model.</strong> Intent maps to a checklist through a fixed table, which keeps policy selection predictable.</li>
+  </ul>
+</section>
+
+<style>
+.strip{display:flex;gap:3px;min-width:520px}
+.seg{border-radius:6px;padding:8px 8px;font-size:.78rem;display:flex;flex-direction:column;gap:2px;color:var(--surface);min-width:0}
+.seg b{font-weight:600}.calm{background:var(--good)}.frus{background:var(--warn)}.dist{background:var(--crit)}.unk{background:var(--unk-bg);color:var(--unk);border:1px dashed var(--unk)}
+</style>
+<section id="emotion">
+  <span class="num">5 · Emotion by process step</span>
+  <h2>Where in the call the customer was lost or recovered</h2>
+  <p>Step detection gives each step a time range. Emotion readings that fall inside the range are grouped, and the step shows the dominant reading and how it changed from the step before.</p>
+  <div class="card">
+    <span class="tag t-unk" style="align-self:flex-start">Illustrative example: fraud dispute call</span>
+    <div class="scroll"><div class="strip">
+      <div class="seg frus" style="flex:20"><b>Greeting</b>Frustrated</div>
+      <div class="seg dist" style="flex:70"><b>Identity check</b>Distressed</div>
+      <div class="seg frus" style="flex:90"><b>Issue capture</b>Frustrated</div>
+      <div class="seg calm" style="flex:70"><b>Options offered</b>Calm</div>
+      <div class="seg unk" style="flex:24"><b>Disclosure</b>Unknown</div>
+      <div class="seg calm" style="flex:30"><b>Close</b>Calm</div>
+    </div></div>
+    <p class="note">Segment width follows step duration. The disclosure step was too short to read, so it shows unknown.</p>
+  </div>
+  <ul>
+    <li><strong>One call:</strong> shows the moment the agent turned the conversation around.</li>
+    <li><strong>Many calls:</strong> if distress peaks at the identity check across thousands of fraud calls, the step itself needs redesign.</li>
+    <li><strong>Report change over level:</strong> a customer who arrives angry and leaves calm is a good call. Absolute levels would penalise the agent for the customer's starting mood.</li>
+  </ul>
+</section>
+
+<section id="unknown">
+  <span class="num">6 · Unknown, with a reason</span>
+  <h2>The system declines to guess and says why</h2>
+  <p>Unknown is derived from three checks. It is not offered to the model as an answer option, because models choose an explicit unknown label inconsistently and the label hides the cause.</p>
+  <div class="two">
+    <div class="card"><h3>Before the model runs</h3><p>Fixed rules: the step is too short, there is no customer speech, or line quality is below the minimum.</p></div>
+    <div class="card"><h3>After the model runs</h3><p>The top option is below threshold, the top two are nearly tied, or a yes or no probability sits in the middle band.</p></div>
+    <div class="card"><h3>Across slices</h3><p>Readings within one step swing between extremes with no trend. The step is reported as mixed.</p></div>
+  </div>
+  <h3>Reason codes</h3>
+  <div class="scroll"><table>
+    <tr><th>Code</th><th>What the reviewer sees</th><th>What happens next</th></tr>
+    <tr><td><code>too_short</code></td><td>6 seconds of audio, 9 needed</td><td>Blank cell, excluded from aggregates</td></tr>
+    <tr><td><code>no_speech</code></td><td>No customer speech in this step</td><td>Blank cell</td></tr>
+    <tr><td><code>poor_line_quality</code></td><td>Quality 1.8 of 5, minimum 3</td><td>Compliance items marked low confidence</td></tr>
+    <tr><td><code>low_confidence</code></td><td>Probability 0.52, needs above 0.65 or below 0.35</td><td>Sent to review with transcript excerpt</td></tr>
+    <tr><td><code>close_call</code></td><td>Calm 0.41, frustrated 0.38</td><td>Both options shown to reviewer</td></tr>
+    <tr><td><code>mixed_signal</code></td><td>Readings swung between calm and distressed</td><td>Shown as mixed</td></tr>
+    <tr><td><code>step_boundary_unclear</code></td><td>Step detection was unsure where this step began</td><td>Everything in the step inherits the doubt</td></tr>
+  </table></div>
+  <p class="note">The numbers above are placeholders. Thresholds are set from reviewed calls.</p>
+  <ul>
+    <li><strong>Reasons are built from templates and measured values.</strong> A generated explanation would be a plausible story written after the fact, and it would not survive an audit.</li>
+    <li><strong>Unknown has a budget.</strong> Coverage, the share of items that received an answer, is reported next to accuracy.</li>
+    <li><strong>A compliance unknown goes to a person.</strong> An emotion unknown is only a blank cell.</li>
+    <li><strong>The mix of reason codes is a diagnostic.</strong> Mostly poor line quality points at telephony. Mostly unclear step boundaries points at step detection.</li>
+  </ul>
+</section>
+
+<style>
+.stage{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start}
+.stage .k{font-family:var(--mono);font-size:.8rem;color:var(--muted);padding-top:3px;white-space:nowrap}
+.loop{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:.85rem}
+.loop span{border:1px solid var(--line);background:var(--surface);border-radius:6px;padding:5px 9px}.loop i{color:var(--muted);font-style:normal}
+</style>
+<section id="training">
+  <span class="num">7 · Training and fine-tuning pipeline</span>
+  <h2>Corrections become labels, labels become better models</h2>
+  <p>Recordings alone do not train anything. The pipeline turns reviewer decisions into labelled examples and only promotes a new model when it proves better on calls it has never seen.</p>
+  <div class="card">
+    <div class="loop" aria-label="Training loop">
+      <span>Scorecard</span><i>→</i><span>Reviewer correction</span><i>→</i><span>Label store</span><i>→</i><span>Sampling</span><i>→</i><span>Train</span><i>→</i><span>Evaluate</span><i>→</i><span>Shadow run</span><i>→</i><span>Promote</span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="stage"><span class="k">Stage 0</span><div><h3>Run without training</h3><p>General models answer the typed questions as they are. Emotion is shown as a signal only.</p></div></div>
+    <div class="stage"><span class="k">Stage 1</span><div><h3>Set thresholds: a few hundred reviewed calls</h3><p>No training. Reviewed results show where to put each threshold and whether probabilities can be trusted. A well calibrated model that says 0.8 is right about eight times in ten.</p></div></div>
+    <div class="stage"><span class="k">Stage 2</span><div><h3>Fine-tune the text lane: a few thousand labelled calls</h3><p>Each training row is a transcript stretch, the question, the allowed answers and the reviewer's answer. Existing quality scorecards map almost directly onto checklist items, so these labels are clean.</p></div></div>
+    <div class="stage"><span class="k">Stage 3</span><div><h3>Fine-tune the audio lane</h3><p>Needs labels at slice level, which means a reviewer marking where in the call the emotion changed. It also needs a base audio model that is licensed for adaptation and commercial use.</p></div></div>
+  </div>
+  <h3>Rules the pipeline enforces</h3>
+  <ul>
+    <li><strong>A frozen test set.</strong> A fixed group of reviewed calls is never used for training. Every candidate model is measured on it.</li>
+    <li><strong>Sampling favours hard cases.</strong> Most calls are calm and compliant. Violations, unknowns and reviewer overturns are over-sampled so the model does not learn to say fine every time.</li>
+    <li><strong>Two reviewers on a share of calls.</strong> Their agreement rate is the ceiling for model accuracy, and low agreement on an item means the question needs rewriting.</li>
+    <li><strong>Promotion gate.</strong> A candidate must match or beat the current model on accuracy, calibration and coverage, and show no widening gap across accents or speaking styles.</li>
+    <li><strong>Shadow run before swap.</strong> The candidate scores live calls alongside the current model for a period, and only its disagreements are reviewed.</li>
+    <li><strong>Drift watch.</strong> A rising unknown rate or a shift in reason codes triggers a review before accuracy visibly drops.</li>
+  </ul>
+</section>
+
+<section id="demo">
+  <span class="num">8 · Mock drill demo</span>
+  <h2>A small, honest first demonstration</h2>
+  <ul>
+    <li><strong>Scenarios:</strong> lost card, fraud dispute, card information request.</li>
+    <li><strong>Each recorded twice:</strong> one compliant version and one with a planted violation, such as skipping the identity check.</li>
+    <li><strong>Add improvised calls:</strong> role-players paraphrase, interrupt and go off topic. Scripted calls alone make the system look better than it is.</li>
+    <li><strong>Scripted emotional arc:</strong> the customer starts upset and settles after options are offered. The step view should reproduce it.</li>
+    <li><strong>Scope:</strong> text lane plus line quality. Silence and talk-over come from transcript timestamps.</li>
+    <li><strong>Pass bar:</strong> every planted violation caught, no flags on compliant calls, and every unknown carrying a correct reason.</li>
+  </ul>
+  <p class="note">A handful of role-played calls demonstrates the idea. It is not an accuracy evaluation, and the demo should say so.</p>
+</section>
+
+<section id="open">
+  <span class="num">9 · Open decisions</span>
+  <h2>What needs an answer before a pilot</h2>
+  <ul>
+    <li>Is there an existing speech analytics tool, and what does it already score?</li>
+    <li>Who in operations owns the checklists and supplies reviewers?</li>
+    <li>Which self-hosted speech-to-text model, and how are spoken card numbers redacted?</li>
+    <li>Which audio model can be licensed for commercial use and adaptation?</li>
+    <li>Are emotion results used for coaching only at the start?</li>
+    <li>What coverage level makes the scorecard useful: how many unknowns are too many?</li>
+  </ul>
+</section>
+
+<footer style="border-top:1px solid var(--line);padding-top:16px;display:flex;flex-direction:column;gap:6px">
+  <h3>Sources for figures quoted</h3>
+  <p class="note">Manual review sampling of 1 to 3% of calls: <a href="https://www.verint.com/blog/call-quality-monitoring/">Verint, call quality monitoring guide</a> and <a href="https://foundever.com/blog/more-coverage-better-coaching-the-case-for-full-interaction-qa/">Foundever, citing ICMI research</a>.</p>
+  <p class="note">Emotion recognition on acted speech and real calls: <a href="https://arxiv.org/abs/2110.14957">Deschamps-Berger, Lamel and Devillers, 2021</a>.</p>
+  <p class="note">Thresholds, durations and the example call on this page are illustrative.</p>
+</footer>
+
+</main>
+</body>
+</html>
