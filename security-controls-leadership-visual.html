@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1" name="viewport"/>
+<title>Security controls beyond standard tooling</title>
+<style>
+:root{
+  --white:#FFFFFF; --black:#141414; --red:#D71E28; --gray2:#F4F0ED; --black5:#F2F2F2;
+  --coral:#D73F26; --purple:#AA1E87; --orange:#EB691E; --indigo:#5A469B; --pink:#C83255; --violet:#823291;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--white);color:var(--black);font-family:"Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;font-size:17px;line-height:1.55}
+.wrap{max-width:940px;margin:0 auto;padding:0 24px}
+a{color:var(--black)}
+:focus-visible{outline:3px solid var(--indigo);outline-offset:2px}
+
+.top{background:var(--black);color:var(--white);border-bottom:8px solid var(--red);padding:56px 0 44px}
+.top h1{margin:0 0 16px;font-size:clamp(30px,6vw,50px);line-height:1.08;font-weight:700;letter-spacing:-0.015em;max-width:17ch}
+.top p{margin:0;max-width:56ch;font-size:19px}
+.top .meta{margin-top:24px;font-size:15px}
+
+nav.toc{border-bottom:1.5px solid var(--black);padding:14px 0;font-size:15px}
+nav.toc ul{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 20px}
+nav.toc a{text-decoration:none;font-weight:600}
+nav.toc a:hover{text-decoration:underline}
+
+.sec{padding:52px 0;border-bottom:1.5px solid var(--gray2)}
+.sec h2{margin:0 0 10px;font-size:clamp(23px,3.6vw,30px);line-height:1.18;letter-spacing:-0.01em}
+.sec h2::before{content:"";display:block;width:44px;height:5px;background:var(--red);margin-bottom:16px}
+.sec h3{margin:30px 0 8px;font-size:19px}
+.sec p{margin:0 0 12px;max-width:68ch}
+.sec .lead{font-size:19px;max-width:62ch}
+.sec ul.plain{margin:0 0 12px;padding-left:20px;max-width:68ch}
+.sec ul.plain li{margin-bottom:6px}
+
+.fig{margin:26px 0 0;background:var(--gray2);padding:22px;border-radius:4px}
+.fig figcaption{margin-top:14px;font-size:15px;max-width:70ch}
+.fig h4{margin:0 0 12px;font-size:16px}
+.gap{margin-top:16px}
+
+.box{background:var(--white);border:1.5px solid var(--black);border-radius:6px;padding:11px 13px;font-size:15px;line-height:1.35}
+.box b{display:block;font-size:16px;margin-bottom:2px}
+.box.ok{background:var(--indigo);border-color:var(--indigo);color:var(--white)}
+.box.risk{background:var(--red);border-color:var(--red);color:var(--white)}
+.box.ghost{background:transparent;border-style:dashed}
+.tag{display:inline-block;background:var(--white);color:var(--black);border:1.5px solid var(--black);border-radius:3px;font-size:12.5px;font-weight:700;padding:1px 7px;margin-bottom:6px}
+
+.flow{display:flex;align-items:stretch;gap:6px}
+.flow>.box{flex:1 1 0;min-width:0}
+.arr{flex:0 0 22px;display:flex;align-items:center;justify-content:center}
+.arr svg{width:22px;height:22px;display:block}
+.arr.down svg{transform:rotate(90deg)}
+
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.cols3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.cols4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+
+/* at a glance */
+.bucket{border:1.5px solid var(--black);border-radius:6px;overflow:hidden;background:var(--white)}
+.bucket h3{margin:0;padding:12px 14px;font-size:18px;line-height:1.2}
+.bucket h3 span{display:block;font-size:14px;font-weight:400;margin-top:2px}
+.bucket.reduce h3{background:var(--orange);color:var(--black)}
+.bucket.design h3{background:var(--indigo);color:var(--white)}
+.bucket.survive h3{background:var(--purple);color:var(--white)}
+.bucket ul{margin:0;padding:12px 14px 14px 32px;font-size:15.5px}
+.bucket li{margin-bottom:7px}
+
+/* need test */
+.steps{list-style:none;margin:0;padding:0;counter-reset:q}
+.steps li{counter-increment:q;background:var(--white);border:1.5px solid var(--black);border-radius:6px;padding:12px 13px 13px;font-size:15px;line-height:1.35}
+.steps li::before{content:counter(q);display:block;font-size:30px;font-weight:700;line-height:1;margin-bottom:8px}
+
+/* decision record */
+.record{background:var(--white);border:1.5px solid var(--black);padding:20px 20px 6px;border-radius:2px}
+.record .rt{font-weight:700;font-size:17px;padding-bottom:10px;border-bottom:4px solid var(--black);margin-bottom:4px}
+.record dl{margin:0}
+.record dt{font-weight:700;font-size:15px;margin-top:12px}
+.record dd{margin:6px 0 0;height:26px;border-bottom:1.5px dashed var(--black)}
+.record .foot{font-size:14px;padding:14px 0 12px}
+
+/* branch */
+.panel{background:var(--white);border-radius:6px;padding:16px}
+.branch{display:grid;grid-template-columns:minmax(84px,1fr) 22px minmax(0,1.5fr);gap:8px;align-items:center}
+.stack{display:grid;gap:6px}
+.panel p.note{font-size:14.5px;margin:12px 0 0}
+
+/* lanes */
+.lane{background:var(--white);border-radius:6px;padding:16px}
+.lane+.lane{margin-top:12px}
+.lane .flow>.box{padding:10px 10px;text-align:center;display:flex;flex-direction:column;justify-content:center}
+
+/* parser */
+.req{font-family:Consolas,"SFMono-Regular",Menlo,monospace;font-size:15px;text-align:center;overflow-wrap:anywhere}
+.center{display:flex;justify-content:center;padding:6px 0}
+
+/* diff */
+.diff{background:var(--white);border:1.5px solid var(--black);border-radius:6px;padding:16px}
+.diff .dh{font-weight:700;margin-bottom:12px}
+.bar{height:8px;background:var(--gray2);margin-bottom:6px;border-radius:1px}
+.bar.hot{background:var(--red);height:12px}
+.diff .call{font-size:14.5px;border-left:5px solid var(--red);padding:2px 0 2px 10px;margin:10px 0}
+.diff code,.sec code{font-family:Consolas,"SFMono-Regular",Menlo,monospace;font-size:0.92em;background:var(--black5);padding:1px 4px;border-radius:2px}
+.box.risk code{background:var(--white);color:var(--black)}
+
+.gapcard{background:var(--white);border-left:8px solid var(--red);padding:14px 16px}
+.gapcard>b{display:block;font-size:17px;margin-bottom:4px}
+.gapcard p{margin:0 0 8px;font-size:15.5px}
+.gapcard p:last-child{margin:0}
+
+table{border-collapse:collapse;width:100%;margin-top:14px;font-size:15.5px}
+th,td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1.5px solid var(--gray2)}
+th{background:var(--black);color:var(--white);font-weight:600;border-bottom:0}
+.tscroll{overflow-x:auto}
+
+details{margin-top:18px;border:1.5px solid var(--black);border-radius:6px}
+summary{cursor:pointer;padding:11px 14px;font-weight:600;font-size:15.5px}
+details[open] summary{border-bottom:1.5px solid var(--black)}
+details .in{padding:14px}
+details .in p{font-size:15.5px;margin:0 0 8px}
+pre{margin:0 0 14px;background:var(--black5);padding:12px 14px;overflow-x:auto;font-family:Consolas,"SFMono-Regular",Menlo,monospace;font-size:13.5px;line-height:1.5;border-radius:4px}
+
+footer{padding:28px 0 48px;font-size:14.5px}
+
+@media (max-width:760px){
+  body{font-size:16px}
+  .top{padding:40px 0 32px}
+  .sec{padding:40px 0}
+  .fig{padding:16px}
+  .cols2,.cols3{grid-template-columns:1fr}
+  .cols4{grid-template-columns:1fr 1fr}
+  .flow{flex-direction:column}
+  .flow>.box{flex:0 0 auto}
+  .flow>.arr{flex-basis:22px}
+  .flow>.arr svg{transform:rotate(90deg)}
+}
+@media (max-width:420px){.cols4{grid-template-columns:1fr}}
+@media print{.fig,.box,.bucket h3,.top,th{-webkit-print-color-adjust:exact;print-color-adjust:exact}.sec{break-inside:avoid-page}details{display:none}}
+
+/* Leadership visual edition: original palette, locally embedded vector art. */
+body{font-size:16px;line-height:1.55}.wrap{max-width:1240px;padding:0 42px}.top{padding:60px 0 48px}.top .wrap{position:relative;min-height:270px;padding-right:410px}.top h1{font-size:clamp(36px,4.5vw,62px);max-width:19ch;letter-spacing:-.035em}.top p{max-width:65ch}.hero-art{position:absolute;right:38px;top:0;width:340px;height:260px}.toc{position:sticky;top:0;background:var(--white);z-index:3;box-shadow:none;border-bottom:1px solid var(--gray2)}.toc ul{gap:8px 22px!important}.sec{padding:48px 0;scroll-margin-top:92px}.sec h2{display:flex;align-items:center;gap:17px;font-size:clamp(25px,3vw,34px);max-width:100%;letter-spacing:-.025em}.sec h2::before{display:none}.section-glyph{width:58px;height:58px;flex:0 0 58px;padding:12px;color:var(--red);background:var(--gray2);border-radius:15px}.sec .lead{max-width:100%;font-size:19px;margin:12px 0 22px}.sec p,.sec ul.plain{max-width:none}.fig{background:var(--gray2);border-radius:16px;padding:26px;margin:22px 0 0}.fig figcaption{max-width:none;border-top:2px solid var(--white);padding-top:14px;margin-top:20px}.fig h4{font-size:18px}.glyph{width:36px;height:36px;display:block;margin:0 auto 12px;color:var(--indigo)}.mini-glyph{width:22px;height:22px;flex:0 0 22px;color:var(--indigo);vertical-align:middle}.box{border:0;border-radius:11px;padding:18px 16px;text-align:center;box-shadow:none;font-size:15px}.box b{font-size:17px}.box.ok,.box.risk{background:var(--white);color:var(--black);border:2px solid var(--indigo)}.box.ok .glyph{color:var(--indigo)}.box.risk{border-color:var(--red);background:var(--white)}.box.risk .glyph{color:var(--red)}.box.ghost{border:1.5px dashed var(--indigo);box-shadow:none}.tag{border:0;color:var(--red);background:var(--gray2);border-radius:20px;padding:3px 9px}.bucket{border:0;border-radius:14px;box-shadow:none}.bucket h3{padding:22px 20px;min-height:144px;font-size:22px}.bucket h3 span{font-size:15px;margin-top:6px}.bucket-glyph{width:38px;height:38px;display:block;margin-bottom:12px}.bucket ul{list-style:none;padding:8px 20px 18px}.bucket li,.plain li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;margin:0;border-bottom:1px solid var(--gray2)}.bucket li:last-child,.plain li:last-child{border-bottom:0}.reduce .mini-glyph{color:var(--orange)}.survive .mini-glyph{color:var(--purple)}.sec ul.plain{padding:0;list-style:none}.plain li{display:block;padding-left:34px;position:relative}.plain li>.mini-glyph{position:absolute;left:0;top:12px}.steps li{position:relative;border:0;border-radius:12px;padding:20px 16px;font-size:16px;box-shadow:none}.steps li::before{color:var(--red);position:absolute;top:14px;left:14px;font-size:22px}.steps .glyph{width:46px;height:46px;margin:5px auto 16px}.flow{gap:12px;align-items:stretch}.arr{color:var(--indigo);flex-basis:25px}.arr svg{width:25px;height:25px}.record{border:1px solid var(--gray2);border-radius:12px;box-shadow:none;padding:22px}.record .rt{display:flex;align-items:center;gap:12px;border-color:var(--indigo);font-size:21px}.record .rt .glyph{margin:0}.record dt .mini-glyph{margin-right:10px}.record dd{border-color:var(--gray2)}.panel,.lane{border-radius:12px;padding:20px}.panel h4,.lane h4{display:flex;align-items:center;gap:10px}.panel:first-child h4 .mini-glyph{color:var(--red)}.panel .box{background:var(--gray2);box-shadow:none}.panel .box.risk,.panel .box.ok{background:var(--white)}.branch{grid-template-columns:minmax(100px,1fr) 25px minmax(0,1.5fr)}.stack .box{padding:10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}.stack .glyph{width:24px;height:24px;margin:0}.stack .tag{margin:0}.lane .flow>.box{background:var(--gray2);min-height:100px}.lane .flow>.box.ok,.lane .flow>.box.risk{background:var(--white)}.req{overflow-wrap:anywhere}.diff{border:0;border-radius:14px;background:var(--gray2);padding:24px}.bar{background:var(--white);height:10px}.diff .call{background:var(--white);padding:12px}.gapcard{border:0;border-top:5px solid var(--red);border-radius:12px;padding:20px;box-shadow:none}.gapcard .glyph{margin:0 0 12px;color:var(--red)}.gapcard>b{font-size:19px}.vault-connector{display:flex;justify-content:center;color:var(--indigo);height:42px}.vault-connector svg{width:40px}.vault-connector+.box{margin:0 auto;max-width:65%;border-style:solid}.tscroll{overflow:visible}table{border-collapse:separate;border-spacing:0 10px;margin-top:4px}th{background:var(--black);padding:12px 20px}th:first-child{border-radius:9px 0 0 9px}th:last-child{border-radius:0 9px 9px 0}td{background:var(--gray2);padding:16px 20px;border:0}td:first-child{border-radius:10px 0 0 10px;width:43%;font-weight:600;padding-left:52px;position:relative}td:first-child .mini-glyph{position:absolute;left:17px;top:18px}td:last-child{border-radius:0 10px 10px 0;background:var(--black5)}details{border:1px solid var(--gray2);border-radius:10px}summary{padding:16px}footer{background:var(--gray2);padding:24px 0}.cols3,.cols4{gap:18px}.cols2{gap:22px}
+@media(max-width:950px){.wrap{padding:0 26px}.top .wrap{padding-right:280px}.hero-art{width:250px;right:20px}.cols4{grid-template-columns:repeat(2,1fr)}.branch{grid-template-columns:1fr}.branch>.arr svg{transform:rotate(90deg)}.flow{gap:6px}.box{padding:12px 10px}}
+@media(max-width:760px){.top .wrap{padding:0 24px;min-height:0}.hero-art{position:static;display:block;margin:20px auto 0;height:180px;width:250px}.toc{position:static}.wrap{padding:0 20px}.sec{padding:32px 0}.section-glyph{width:44px;height:44px;flex-basis:44px;padding:9px}.fig{padding:16px}.cols2,.cols3{grid-template-columns:1fr}.bucket h3{min-height:0}.vault-connector+.box{max-width:100%}.lane .flow>.box{min-height:0}.tscroll{overflow-x:auto}table{min-width:490px}.sec h2{gap:12px}}
+@media(max-width:420px){.cols4{grid-template-columns:1fr}}@media print{.toc{position:static}.sec{break-inside:auto}.fig,.bucket,.gapcard,.record,.diff{break-inside:avoid}details{display:block}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+
+/* Revision: solid risk, single meaning per color, no shadows or translucent greys. */
+.box.risk,.panel .box.risk,.lane .flow>.box.risk{background:var(--red);border:2px solid var(--red);color:var(--white)}
+.box.risk .glyph{color:var(--white)}
+.box.risk .tag{background:var(--white);color:var(--black)}
+.box.ghost,.panel .box.ghost,.lane .flow>.box.ghost{background:transparent;border:1.5px dashed var(--black)}
+.box.ghost .glyph{color:var(--black)}
+.vault-connector+.box{background:var(--white);border:2px solid var(--indigo)}
+.vault-connector+.box .glyph{color:var(--indigo)}
+.bucket,.gapcard{border:1.5px solid var(--gray2)}
+.gapcard{border-top:5px solid var(--red)}
+.bucket li{display:block}
+.sec ul.plain{list-style:disc;padding-left:22px}
+.plain li{display:list-item;padding:7px 0 7px 4px;border-bottom:0}
+td:first-child{padding-left:20px}
+.record dt{margin-top:14px}
+.hero-art{height:auto;width:310px;top:8px}
+.stat{display:flex;align-items:baseline;gap:16px;padding:16px 0;border-top:1px solid var(--white)}
+.stat:last-child{border-bottom:1px solid var(--white)}
+.stat b{font-size:46px;line-height:1;min-width:34px;letter-spacing:-.03em}
+.stat span{font-size:16px;line-height:1.3}
+@media(max-width:950px){.hero-art{width:230px}.stat b{font-size:36px}}
+@media(max-width:760px){.hero-art{height:auto;width:100%;margin:26px 0 0}}
+</style>
+</head>
+<body>
+<svg aria-hidden="true" height="0" style="position:absolute" width="0">
+<symbol id="a" viewbox="0 0 24 24"><path d="M3 12h17M14 6l6 6-6 6" fill="none" stroke="#141414" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2"></path></symbol>
+</svg>
+<header class="top">
+<div class="wrap">
+<h1>Security controls beyond standard tooling</h1>
+<p>Scanners and OWASP checklists catch known flaws. They do not catch architecture that is more complex than it needs to be, access between apps that nobody owns, or code written so that review cannot see what it does. These controls do.</p>
+<p class="meta">Draft for discussion, 13 December 2026</p>
+<div class="hero-art" aria-label="Status of this draft"><div class="stat"><b>9</b><span>controls proposed</span></div><div class="stat"><b>3</b><span>credential design gaps still open</span></div><div class="stat"><b>5</b><span>decisions needed</span></div></div></div>
+</header>
+<nav aria-label="Sections" class="toc">
+<div class="wrap">
+<ul>
+<li><a href="#glance">At a glance</a></li>
+<li><a href="#arch">Architecture</a></li>
+<li><a href="#comp">Components</a></li>
+<li><a href="#access">App-to-app access</a></li>
+<li><a href="#c1">Reflection</a></li>
+<li><a href="#c2">Logic in code</a></li>
+<li><a href="#c3">One library</a></li>
+<li><a href="#c4">AI-written code</a></li>
+<li><a href="#cred">Credentials</a></li>
+<li><a href="#open">Open decisions</a></li>
+</ul>
+</div>
+</nav>
+<main class="wrap">
+<section class="sec" id="glance">
+<h2><svg aria-hidden="true" class="section-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M12 3 3.5 6.5v5c0 5 3.7 8 8.5 10 4.8-2 8.5-5 8.5-10v-5L12 3Z"></path><path d="m8 12 3 3 5-6"></path></svg>Nine controls across the three program buckets</h2>
+<p class="lead">Each control is written so a reviewer can pass or fail it. Standard controls such as the OWASP Top 10, vulnerability scanning, least privilege and toxic-combination checks are assumed to be in place and are not repeated.</p>
+<div class="cols3 gap" style="margin-top:26px">
+<div class="bucket reduce">
+<h3><svg aria-hidden="true" class="bucket-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M12 3 3.5 6.5v5c0 5 3.7 8 8.5 10 4.8-2 8.5-5 8.5-10v-5L12 3Z"></path><path d="m8 12 3 3 5-6"></path></svg>Reduce<span>Eliminate risk already carried</span></h3>
+<ul>
+<li>No complexity without a measured need</li>
+<li>App-to-app access that expires</li>
+<li>Unused access removed</li>
+<li>One library per purpose</li>
+</ul>
+</div>
+<div class="bucket design">
+<h3><svg aria-hidden="true" class="bucket-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><rect height="5" rx="1" width="6" x="9" y="2"></rect><rect height="5" rx="1" width="6" x="2" y="17"></rect><rect height="5" rx="1" width="6" x="16" y="17"></rect><path d="M12 7v5M5 17v-5h14v5"></path></svg>Secure by design<span>Make compromise less likely</span></h3>
+<ul>
+<li>Need test at design review</li>
+<li>Decision record per component</li>
+<li>Data never chooses which code runs</li>
+<li>Logic in code, values in config</li>
+<li>AI-written code meets the same bar</li>
+<li>Credentials vaulted, rotated and delivered by sidecar</li>
+</ul>
+</div>
+<div class="bucket survive">
+<h3><svg aria-hidden="true" class="bucket-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><rect height="12" rx="2" width="16" x="4" y="10"></rect><path d="M8 10V6a4 4 0 0 1 8 0v4M12 14v4"></path></svg>Secure when compromised<span>Make compromise survivable</span></h3>
+<ul>
+<li>App-to-app access monitored per consumer</li>
+<li>Grants that revoke themselves</li>
+<li>Credential rotation that works off-schedule</li>
+</ul>
+</div>
+</div>
+</section>
+<section class="sec" id="arch">
+<h2><svg aria-hidden="true" class="section-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><rect height="5" rx="1" width="6" x="9" y="2"></rect><rect height="5" rx="1" width="6" x="2" y="17"></rect><rect height="5" rx="1" width="6" x="16" y="17"></rect><path d="M12 7v5M5 17v-5h14v5"></path></svg>Architecture: no complexity without a measured need</h2>
+<p class="lead">Design for current and near-term requirements, not for speculative future volume. Any component beyond the simplest design that works has to pass four questions.</p>
+<figure aria-label="The four-question need test and its two outcomes" class="fig">
+<ol class="steps cols4">
+<li><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M3 3v18h18M7 16l5-6 4 3 5-8"></path></svg>Which requirement, with a measured number, forces it?</li>
+<li><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><rect height="5" rx="1" width="6" x="9" y="2"></rect><rect height="5" rx="1" width="6" x="2" y="17"></rect><rect height="5" rx="1" width="6" x="16" y="17"></rect><path d="M12 7v5M5 17v-5h14v5"></path></svg>What is the simplest design that meets that number, and where does it fail?</li>
+<li><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M12 3 3.5 6.5v5c0 5 3.7 8 8.5 10 4.8-2 8.5-5 8.5-10v-5L12 3Z"></path><path d="m8 12 3 3 5-6"></path></svg>What does it add in credentials, network paths, data copies and patching?</li>
+<li><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M20 8a8 8 0 1 0 0 9M20 2v6h-6"></path></svg>What condition would let us remove it?</li>
+</ol>
+<div class="cols2 gap">
+<div class="box ok"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m7 12 3 3 7-7"></path></svg><b>Passes review</b>Question 1 is answered with a measured number.</div>
+<div class="box risk"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 8 8 8m0-8-8 8"></path></svg><span class="tag">Sent back</span><b>Fails review</b>Question 1 is answered with "future", "might", "scalable" or "best practice".</div>
+</div>
+</figure>
+<figure aria-label="What every extra component adds" class="fig">
+<h4>What every extra component adds</h4>
+<div class="cols4">
+<div class="box ghost"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="8" cy="8" r="5"></circle><path d="m12 12 9 9m-4-4 3-3m-6 0 3-3"></path></svg><b>Credentials</b>More secrets to store and rotate</div>
+<div class="box ghost"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="m10 13 4-4M8 16l-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0" transform="translate(1 1) scale(.92)"></path></svg><b>Network paths</b>More routes to defend</div>
+<div class="box ghost"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5v14c0 4 18 4 18 0V5M3 12c0 4 18 4 18 0"></path></svg><b>Data copies</b>More places data can leak from</div>
+<div class="box ghost"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M20 8a8 8 0 1 0 0 9M20 2v6h-6"></path></svg><b>Patching</b>One more stream to keep current</div>
+</div>
+<figcaption>This control does not remove security layers. Authentication, authorization and audit are requirements, not optional complexity.</figcaption>
+</figure>
+</section>
+<section class="sec" id="comp">
+<h2><svg aria-hidden="true" class="section-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h8"></path></svg>Components: one page that says why it exists</h2>
+<p class="lead">Every component and significant design choice has a one-page decision record. The review asks why the component exists, not how it is built.</p>
+<div class="cols2" style="margin-top:26px;align-items:start">
+<div aria-label="A one-page decision record with four fields" class="record" role="img">
+<div class="rt"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h8"></path></svg>Decision record</div>
+<dl>
+<dt>What it is for</dt><dd></dd>
+<dt>Simpler option rejected, and why</dt><dd></dd>
+<dt>Who patches and operates it</dt><dd></dd>
+<dt>What data flows through it</dt><dd></dd>
+</dl>
+<div class="foot">One page. Four answers.</div>
+</div>
+<div>
+<h3 style="margin-top:0">When a record is raised</h3>
+<ul class="plain">
+<li>A component is added.</li>
+<li>The use of an existing component changes.</li>
+</ul>
+<p>It is triggered by change, not by a calendar, so it does not become a recurring form that nobody reads.</p>
+</div>
+</div>
+</section>
+<section class="sec" id="access">
+<h2><svg aria-hidden="true" class="section-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="m10 13 4-4M8 16l-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0" transform="translate(1 1) scale(.92)"></path></svg>App-to-app access: owned, monitored and expiring</h2>
+<p class="lead">When one app reaches into another app's backend, the providing app registers, owns and monitors that access. Direct database access is an exception with an expiry date, not a standard pattern.</p>
+<figure aria-label="App B queries App A's database directly; App A owns that access through a four-stage lifecycle" class="fig">
+<div class="flow">
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><rect height="18" rx="2" width="20" x="2" y="3"></rect><path d="M2 8h20M5 5.5h1m2 0h1"></path></svg><b>App B</b>Consumer. Queries views or tables directly.</div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box ok"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5v14c0 4 18 4 18 0V5M3 12c0 4 18 4 18 0"></path></svg><b>App A's database</b>App A documents this access, names an owner for it and monitors it.</div>
+</div>
+<h4 style="margin:24px 0 10px">Lifecycle of every connection</h4>
+<div class="flow">
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="m10 13 4-4M8 16l-2 2a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l2-2a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0" transform="translate(1 1) scale(.92)"></path></svg><b>Register</b>Consumer, purpose, objects accessed, named owner</div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg><b>Monitor</b>Automated alerts on new tables, volume spikes and off-hours use</div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 6v6l4 2"></path></svg><b>Expire</b>The grant revokes itself after 6 or 12 months, by app type</div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M20 8a8 8 0 1 0 0 9M20 2v6h-6"></path></svg><b>Renew or remove</b>Reviewed at renewal. Unused access is removed.</div>
+</div>
+<figcaption>Expiry is enforced at both app and enterprise level, so access does not survive a missed review.</figcaption>
+</figure>
+</section>
+<section class="sec" id="c1">
+<h2><svg aria-hidden="true" class="section-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M5 3v18m0-9h8a6 6 0 0 0 6-6V3m-5 4 5-4 4 4"></path></svg>Coding: data must never choose which code runs</h2>
+<p class="lead">Reflection lets an incoming request name the code that executes. That hands the choice to whoever controls the request. Application code uses an explicit list instead.</p>
+<figure aria-label="With reflection a request can reach unintended code; with an explicit list anything unlisted is rejected" class="fig">
+<div class="cols2">
+<div class="panel">
+<h4><svg aria-hidden="true" class="mini-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M5 3v18m0-9h8a6 6 0 0 0 6-6V3m-5 4 5-4 4 4"></path></svg>Reflection: the request picks the code</h4>
+<div class="branch">
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><rect height="18" rx="2" width="20" x="2" y="3"></rect><path d="M2 8h20M5 5.5h1m2 0h1"></path></svg><b>Request</b>names the code</div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="stack">
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h8"></path></svg>Refund</div>
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h8"></path></svg>Close account</div>
+<div class="box risk"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 8 8 8m0-8-8 8"></path></svg><span class="tag">Not intended</span><b>Shell command</b></div>
+<div class="box risk"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 8 8 8m0-8-8 8"></path></svg><span class="tag">Not intended</span><b>Any library class</b></div>
+</div>
+</div>
+<p class="note">The request reached the last two simply by naming them. No bug was needed.</p>
+</div>
+<div class="panel">
+<h4><svg aria-hidden="true" class="mini-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M12 3 3.5 6.5v5c0 5 3.7 8 8.5 10 4.8-2 8.5-5 8.5-10v-5L12 3Z"></path><path d="m8 12 3 3 5-6"></path></svg>Explicit list: the app picks the code</h4>
+<div class="branch">
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><rect height="18" rx="2" width="20" x="2" y="3"></rect><path d="M2 8h20M5 5.5h1m2 0h1"></path></svg><b>Request</b>asks by name</div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="stack">
+<div class="box ok"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h8"></path></svg>Refund</div>
+<div class="box ok"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h8"></path></svg>Close account</div>
+<div class="box ok"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m5.6 5.6 12.8 12.8"></path></svg>Anything unlisted is rejected</div>
+</div>
+</div>
+<p class="note">Adding an action takes one reviewed, scanned and audited code change. That change is the control.</p>
+</div>
+</div>
+<figcaption>In plain terms: with reflection the visitor writes the room number on their own pass. With an explicit list, reception has two buttons.</figcaption>
+</figure>
+<details>
+<summary>For architects: code, objections and the rule</summary>
+<div class="in">
+<p><b>Python, the message picks the code</b></p>
+<pre>def handle(msg):
+    mod = importlib.import_module(msg["module"])
+    fn = getattr(mod, msg["action"])
+    return fn(**msg["args"])</pre>
+<p>Anyone who can put a message on the queue can name <code>subprocess</code> and <code>run</code> and execute a shell command.</p>
+<p><b>Python, the app picks the code</b></p>
+<pre>HANDLERS = {"refund": process_refund, "close": close_account}
+
+def handle(msg):
+    fn = HANDLERS.get(msg["action"])
+    if fn is None:
+        raise ValueError("unknown action")
+    return fn(msg["args"])</pre>
+<p><b>Java, the request picks the class</b></p>
+<pre>Class&lt;?&gt; c = Class.forName(req.getHandlerClass());
+Handler h = (Handler) c.getDeclaredConstructor().newInstance();
+h.execute(req.getPayload());</pre>
+<p><code>Class.forName</code> runs the static initializer and <code>newInstance</code> runs the constructor before the cast to <code>Handler</code> is checked. Every class on the classpath is reachable. Deserialization gadget chains and Log4Shell used the same mechanism.</p>
+<p><b>Java, the app picks the class</b></p>
+<pre>Handler h = switch (req.getAction()) {
+    case "refund" -&gt; new RefundHandler();
+    case "close"  -&gt; new CloseAccountHandler();
+    default -&gt; throw new IllegalArgumentException("unknown action");
+};
+h.execute(req.getPayload());</pre>
+<p><b>Why scanners miss it.</b> A scanner loses the call graph at the reflective call, so taint tracking stops and it cannot tell whether a vulnerable library function is reachable.</p>
+<p><b>"Static code must be modified for every new handler."</b> That modification is the control. In the dynamic version, behavior changes through a config value, database row or message, which is a weaker gate that an attacker can reach.</p>
+<p><b>"An attacker can modify static code too."</b> That needs write access to the repository or pipeline. Reflective code needs only the ability to send input.</p>
+<p><b>The rule.</b> In application code, a non-constant argument to <code>Class.forName</code>, <code>Method.invoke</code>, <code>getattr</code>, <code>import_module</code>, <code>eval</code>, <code>exec</code>, <code>pickle.loads</code>, <code>ObjectInputStream</code> or Jackson default typing is replaced with an explicit map or switch, or carries a filed justification. Frameworks that use reflection internally are out of scope. Reference: CWE-470.</p>
+</div>
+</details>
+</section>
+<section class="sec" id="c2">
+<h2><svg aria-hidden="true" class="section-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M4 3v18M12 3v18M20 3v18"></path><rect fill="var(--white)" height="4" rx="1" width="5" x="1.5" y="7"></rect><rect fill="var(--white)" height="4" rx="1" width="5" x="9.5" y="14"></rect><rect fill="var(--white)" height="4" rx="1" width="5" x="17.5" y="5"></rect></svg>Coding: logic lives in code, config holds values</h2>
+<p class="lead">Config answers how much, where and when. Once it holds the decision itself, a rule can change without passing any of the checks that code passes.</p>
+<figure aria-label="A rule changed in code passes review, scan and test; a rule changed in config skips all three" class="fig">
+<div class="cols2" style="margin-bottom:14px">
+<div class="box ok"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M4 3v18M12 3v18M20 3v18"></path><rect fill="var(--white)" height="4" rx="1" width="5" x="1.5" y="7"></rect><rect fill="var(--white)" height="4" rx="1" width="5" x="9.5" y="14"></rect><rect fill="var(--white)" height="4" rx="1" width="5" x="17.5" y="5"></rect></svg><b>Config holds a value</b><span class="req" style="display:block">refund_limit: 500</span></div>
+<div class="box risk"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M4 3v18M12 3v18M20 3v18"></path><rect fill="var(--white)" height="4" rx="1" width="5" x="1.5" y="7"></rect><rect fill="var(--white)" height="4" rx="1" width="5" x="9.5" y="14"></rect><rect fill="var(--white)" height="4" rx="1" width="5" x="17.5" y="5"></rect></svg><span class="tag">Logic in config</span><b>Config holds the decision</b><span class="req" style="display:block">rule: "amount &gt; 500 and tier != 'gold'"</span></div>
+</div>
+<div class="lane">
+<h4><svg aria-hidden="true" class="mini-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M12 3 3.5 6.5v5c0 5 3.7 8 8.5 10 4.8-2 8.5-5 8.5-10v-5L12 3Z"></path><path d="m8 12 3 3 5-6"></path></svg>Rule changed in code</h4>
+<div class="flow">
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="m8 5-6 7 6 7m8-14 6 7-6 7M14 3l-4 18"></path></svg><b>Change</b></div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box ok"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m7 12 3 3 7-7"></path></svg><b>Review</b></div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box ok"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="10" cy="10" r="7"></circle><path d="m15 15 6 6"></path></svg><b>Scan</b></div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box ok"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m7 12 3 3 7-7"></path></svg><b>Test</b></div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><rect height="18" rx="2" width="20" x="2" y="3"></rect><path d="M2 8h20M5 5.5h1m2 0h1"></path></svg><b>Production</b></div>
+</div>
+</div>
+<div class="lane">
+<h4><svg aria-hidden="true" class="mini-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M4 3v18M12 3v18M20 3v18"></path><rect fill="var(--white)" height="4" rx="1" width="5" x="1.5" y="7"></rect><rect fill="var(--white)" height="4" rx="1" width="5" x="9.5" y="14"></rect><rect fill="var(--white)" height="4" rx="1" width="5" x="17.5" y="5"></rect></svg>Rule changed in config or a database row</h4>
+<div class="flow">
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="m8 5-6 7 6 7m8-14 6 7-6 7M14 3l-4 18"></path></svg><b>Change</b></div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box ghost">Review skipped</div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box ghost">Scan skipped</div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box ghost">Test skipped</div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box risk"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 8 8 8m0-8-8 8"></path></svg><span class="tag">Unchecked</span><b>Production</b></div>
+</div>
+</div>
+<figcaption>Editing the rule to "False" switches off approvals without touching code. Expression engines can also execute code: expression injection in Apache Struts was the entry point for the 2017 Equifax breach.</figcaption>
+</figure>
+<h3>The rule</h3>
+<ul class="plain">
+<li>Config contains no operators, conditions, expressions, or class and function names.</li>
+<li>Business rules that must change without a deploy use a restricted decision table, not a general expression language.</li>
+<li>That rule store gets the same review, versioning and testing as code.</li>
+</ul>
+</section>
+<section class="sec" id="c3">
+<h2><svg aria-hidden="true" class="section-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><rect height="18" rx="1" width="5" x="3" y="3"></rect><rect height="18" rx="1" width="5" x="9" y="3"></rect><path d="m16 4 4-1 4 17-4 1zM4 8h3M10 8h3"></path></svg>Coding: one library per purpose</h2>
+<p class="lead">Two libraries that do the same job disagree on edge cases, and an attacker can use the disagreement. Neither library has a bug, so no scanner flags it.</p>
+<figure aria-label="One request with a duplicate key is read as user by the validator and as admin by the service" class="fig">
+<div class="box req"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h8"></path></svg>{"role": "user", "role": "admin"}</div>
+<div class="cols2">
+<div>
+<div class="center arr down"><svg><use href="#a"></use></svg></div>
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"><path d="m8 5-6 7 6 7m8-14 6 7-6 7M14 3l-4 18"></path></svg><b>Validation layer, parser A</b>Keeps the first value: <code>user</code></div>
+<div class="center arr down"><svg><use href="#a"></use></svg></div>
+<div class="box ok"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m7 12 3 3 7-7"></path></svg><b>Request passes the check</b></div>
+</div>
+<div>
+<div class="center arr down"><svg><use href="#a"></use></svg></div>
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"><path d="m8 5-6 7 6 7m8-14 6 7-6 7M14 3l-4 18"></path></svg><b>Service layer, parser B</b>Keeps the last value: <code>admin</code></div>
+<div class="center arr down"><svg><use href="#a"></use></svg></div>
+<div class="box risk"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 8 8 8m0-8-8 8"></path></svg><span class="tag">Not intended</span><b>Request runs as admin</b></div>
+</div>
+</div>
+<figcaption>The same applies to HTTP clients: three clients mean three sets of defaults for certificate checks, timeouts and redirects, and three patch streams.</figcaption>
+</figure>
+<h3>The rule</h3>
+<ul class="plain">
+<li>One approved library per purpose in the app's own code: JSON, XML, HTTP, cryptography, logging.</li>
+<li>A second library for the same purpose needs a justification when it is added.</li>
+<li>The rule covers direct use. Libraries pulled in by dependencies are outside the app team's control.</li>
+</ul>
+</section>
+<section class="sec" id="c4">
+<h2><svg aria-hidden="true" class="section-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><rect height="14" rx="4" width="14" x="5" y="5"></rect><path d="M9 1v4m6-4v4M9 19v4m6-4v4M1 9h4m-4 6h4m14-6h4m-4 6h4"></path><circle cx="9" cy="10" r="1"></circle><circle cx="15" cy="10" r="1"></circle><path d="M9 15h6"></path></svg>Coding: AI-written code meets the same bar</h2>
+<p class="lead">AI makes code cheap to produce. Review is now the bottleneck, and a large change hides the one line that matters.</p>
+<div class="cols2" style="margin-top:26px;align-items:start">
+<div aria-label="A 600-line change in which one line turns certificate checking off" class="diff" role="img">
+<div class="dh">One change, 600 lines</div>
+<div class="bar" style="width:82%"></div><div class="bar" style="width:64%"></div><div class="bar" style="width:91%"></div><div class="bar" style="width:47%"></div><div class="bar" style="width:73%"></div><div class="bar" style="width:58%"></div>
+<div class="bar hot" style="width:69%"></div>
+<div class="call"><code>verify=False</code><br/>Certificate checking is now off. The error is gone and the tests pass.</div>
+<div class="bar" style="width:77%"></div><div class="bar" style="width:52%"></div><div class="bar" style="width:88%"></div><div class="bar" style="width:61%"></div><div class="bar" style="width:70%"></div><div class="bar" style="width:40%"></div>
+</div>
+<div>
+<h3 style="margin-top:0">The rule</h3>
+<ul class="plain">
+<li><b>Size cap.</b> A change is no larger than one person can read.</li>
+<li><b>New dependencies verified.</b> Assistants invent plausible package names, and attackers register them.</li>
+<li><b>Tests trace to requirements.</b> If the AI wrote both code and tests, the tests confirm what the code does, not what was asked.</li>
+<li><b>Author is not approver.</b> An agent that wrote a change cannot approve or merge it.</li>
+</ul>
+</div>
+</div>
+</section>
+<section class="sec" id="cred">
+<h2><svg aria-hidden="true" class="section-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="8" cy="8" r="5"></circle><path d="m12 12 9 9m-4-4 3-3m-6 0 3-3"></path></svg>Credentials: no person and no application code holds a secret</h2>
+<p class="lead">Every non-human credential is vaulted and rotated. A sidecar connects and authenticates on the app's behalf, so app teams supply a variable name and write no credential code.</p>
+<figure aria-label="The app connects through a sidecar, which fetches the credential from the vault and connects to the database" class="fig">
+<div class="flow">
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewBox="0 0 24 24"><rect height="18" rx="2" width="20" x="2" y="3"></rect><path d="M2 8h20M5 5.5h1m2 0h1"></path></svg><b>App</b>Supplies a variable name. Holds no secret.</div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box ok"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="8" cy="8" r="5"></circle><path d="m12 12 9 9m-4-4 3-3m-6 0 3-3"></path></svg><b>Sidecar</b>Fetches the credential and authenticates for the app.</div>
+<div class="arr"><svg><use href="#a"></use></svg></div>
+<div class="box"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M3 5v14c0 4 18 4 18 0V5M3 12c0 4 18 4 18 0"></path></svg><b>Database</b>Accepts approved IP addresses, in addition to OAuth.</div>
+</div>
+<div aria-hidden="true" class="vault-connector"><svg viewbox="0 0 40 40"><path d="M20 2v36m-6-8 6 8 6-8m-12-20 6-8 6 8" fill="none" stroke="currentColor" stroke-width="2"></path></svg></div><div class="box ghost gap"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><rect height="20" rx="3" width="20" x="2" y="2"></rect><circle cx="12" cy="12" r="5"></circle><path d="M12 7v10M7 12h10m5-5h-3m3 10h-3"></path></svg><b>Vault</b>Stores and rotates every service, database and non-human credential. No person can view one. Only the sidecar retrieves from it.</div>
+<figcaption>The design protects the secret. The remaining risks are about the access, which still works for anything that can reach it.</figcaption>
+</figure>
+<h3>Three design gaps still open</h3>
+<div class="cols3">
+<div class="gapcard"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><rect height="20" rx="3" width="20" x="2" y="2"></rect><circle cx="12" cy="12" r="5"></circle><path d="M12 7v10M7 12h10m5-5h-3m3 10h-3"></path></svg><b>Sidecar identity</b><p>The sidecar must prove to the vault which app it is. A token on disk becomes the new static secret.</p><p><b>Proposed:</b> platform-attested workload identity, with IP as the second factor.</p></div>
+<div class="gapcard"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M20 8a8 8 0 1 0 0 9M20 2v6h-6"></path></svg><b>Off-schedule rotation</b><p>A known recycle time covers planned rotation only. After a compromise, old sessions can keep running.</p><p><b>Proposed:</b> two valid credentials during an overlap, rotation that ends sessions, and a rotation drill.</p></div>
+<div class="gapcard"><svg aria-hidden="true" class="glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><circle cx="8" cy="8" r="5"></circle><path d="m12 12 9 9m-4-4 3-3m-6 0 3-3"></path></svg><b>Misuse in place</b><p>A compromised app uses the sidecar exactly as the app does, without ever holding a secret.</p><p><b>Proposed:</b> sidecar accepts only the app's own process, and the account stays least privilege.</p></div>
+</div>
+<h3>Five hygiene items</h3>
+<div class="tscroll">
+<table>
+<thead><tr><th>Risk</th><th>Proposed control</th></tr></thead>
+<tbody>
+<tr><td>Stale or reused IP addresses</td><td>Allowlist entries tied to inventory, removed at decommission, and expiring like other access</td></tr>
+<tr><td>Audit logs show the sidecar, not the app</td><td>One account per app, and each session tagged with the app's identity</td></tr>
+<tr><td>Sidecar sits on every app's data path</td><td>Central ownership, signed and version-pinned releases, staged rollout</td></tr>
+<tr><td>Emergency human access</td><td>Brokered, recorded sessions with no reveal, and rotation after use</td></tr>
+<tr><td>Systems that cannot run a sidecar</td><td>Registered exceptions with an owner and an expiry</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+<section class="sec" id="open" style="border-bottom:0">
+<h2><svg aria-hidden="true" class="section-glyph" fill="none" focusable="false" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.65" viewbox="0 0 24 24"><path d="M9 5h12M9 12h12M9 19h12M3 5h1M3 12h1M3 19h1"></path></svg>Decisions needed</h2>
+<div class="tscroll">
+<table>
+<thead><tr><th>Decision</th><th>Proposal</th></tr></thead>
+<tbody>
+<tr><td>Planning horizon that counts as near-term</td><td>12 to 18 months</td></tr>
+<tr><td>Idle days before unused access is removed</td><td>90 days</td></tr>
+<tr><td>Maximum size of a single code change</td><td>To be set</td></tr>
+<tr><td>How the sidecar authenticates to the vault</td><td>Platform-attested workload identity</td></tr>
+<tr><td>Whether a production credential can be rotated today without an outage</td><td>Run one drill to find out</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+<footer>
+<div class="wrap">Colors use the verified core and secondary brand palette only. Shade variants and Indicator Green are not used.</div>
+</footer>
+</body>
+</html>
